@@ -1,6 +1,7 @@
 from contextlib import closing
 import sqlite3
 from datetime import date, datetime, timezone
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field
@@ -30,6 +31,20 @@ class EventCreateRequest(BaseModel):
     starts_at: datetime
     ticket_price: float = Field(ge=0)
     seats_available: int = Field(ge=0)
+
+
+class BookingRequest(BaseModel):
+    tickets: int = Field(ge=1, strict=True)
+
+
+class BookingResponse(BaseModel):
+    id: int
+    user_id: int
+    event_id: int
+    tickets: int
+    total_price: float
+    booked_at: str
+    status: Literal["confirmed", "cancelled"]
 
 
 @router.get("/search", response_model=list[EventResponse])
@@ -158,6 +173,86 @@ def create_event(
     return EventResponse(**dict(event))
 
 
+@router.post(
+    "/{event_id}/book",
+    response_model=BookingResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def book_event(
+    event_id: int,
+    request: BookingRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> BookingResponse:
+    with closing(get_connection()) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        event = connection.execute(
+            """
+            SELECT starts_at, ticket_price, seats_available
+            FROM events WHERE id = ?
+            """,
+            (event_id,),
+        ).fetchone()
+        if event is None:
+            connection.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Event not found.",
+            )
+
+        starts_at = datetime.fromisoformat(event["starts_at"])
+        if starts_at.tzinfo is None:
+            starts_at = starts_at.replace(tzinfo=timezone.utc)
+        if starts_at <= datetime.now(timezone.utc):
+            connection.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Tickets cannot be booked for an event that has already started.",
+            )
+        if request.tickets > event["seats_available"]:
+            connection.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Requested tickets exceed the available seats.",
+            )
+
+        cursor = connection.execute(
+            """
+            UPDATE events
+            SET seats_available = seats_available - ?
+            WHERE id = ? AND seats_available >= ?
+            """,
+            (request.tickets, event_id, request.tickets),
+        )
+        if cursor.rowcount != 1:
+            connection.rollback()
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Requested tickets exceed the available seats.",
+            )
+
+        booked_at = datetime.now(timezone.utc).isoformat()
+        total_price = event["ticket_price"] * request.tickets
+        booking_cursor = connection.execute(
+            """
+            INSERT INTO bookings (
+                user_id, event_id, tickets, total_price, booked_at, status
+            ) VALUES (?, ?, ?, ?, ?, 'confirmed')
+            """,
+            (user_id, event_id, request.tickets, total_price, booked_at),
+        )
+        connection.commit()
+
+    return BookingResponse(
+        id=booking_cursor.lastrowid,
+        user_id=int(user_id),
+        event_id=event_id,
+        tickets=request.tickets,
+        total_price=total_price,
+        booked_at=booked_at,
+        status="confirmed",
+    )
+
+
 @router.put("/{event_id}", response_model=EventResponse)
 def update_event(
     event_id: int,
@@ -216,16 +311,22 @@ def delete_event(
     event_id: int,
     admin_id: str = Depends(get_current_admin_id),
 ) -> Response:
-    with closing(get_connection()) as connection:
-        cursor = connection.execute(
-            "DELETE FROM events WHERE id = ?",
-            (event_id,),
-        )
-        if cursor.rowcount == 0:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Event not found.",
+    try:
+        with closing(get_connection()) as connection:
+            cursor = connection.execute(
+                "DELETE FROM events WHERE id = ?",
+                (event_id,),
             )
-        connection.commit()
+            if cursor.rowcount == 0:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Event not found.",
+                )
+            connection.commit()
+    except sqlite3.IntegrityError as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An event with existing bookings cannot be deleted.",
+        ) from error
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)

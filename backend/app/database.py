@@ -12,6 +12,7 @@ def get_connection() -> sqlite3.Connection:
     database_path.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(database_path)
     connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA foreign_keys = ON")
     connection.execute(
         """
         CREATE TABLE IF NOT EXISTS users (
@@ -41,6 +42,19 @@ def get_connection() -> sqlite3.Connection:
             starts_at TEXT NOT NULL,
             ticket_price REAL NOT NULL,
             seats_available INTEGER NOT NULL
+        )
+        """
+    )
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS bookings (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL REFERENCES users(id),
+            event_id INTEGER NOT NULL REFERENCES events(id),
+            tickets INTEGER NOT NULL CHECK (tickets >= 1),
+            total_price REAL NOT NULL CHECK (total_price >= 0),
+            booked_at TEXT NOT NULL,
+            status TEXT NOT NULL CHECK (status IN ('confirmed', 'cancelled'))
         )
         """
     )
