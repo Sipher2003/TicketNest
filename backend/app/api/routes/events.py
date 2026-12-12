@@ -1,8 +1,8 @@
 from contextlib import closing
 import sqlite3
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field
 
 from app.api.dependencies import get_current_admin_id, get_current_user_id
@@ -30,6 +30,64 @@ class EventCreateRequest(BaseModel):
     starts_at: datetime
     ticket_price: float = Field(ge=0)
     seats_available: int = Field(ge=0)
+
+
+@router.get("/search", response_model=list[EventResponse])
+def search_events(
+    name: str | None = None,
+    venue: str | None = None,
+    category: str | None = None,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    min_price: float | None = Query(default=None, ge=0),
+    max_price: float | None = Query(default=None, ge=0),
+    user_id: str = Depends(get_current_user_id),
+) -> list[EventResponse]:
+    if start_date is not None and end_date is not None and start_date > end_date:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="start_date must be on or before end_date.",
+        )
+    if min_price is not None and max_price is not None and min_price > max_price:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="min_price must be less than or equal to max_price.",
+        )
+
+    conditions = ["datetime(starts_at) > CURRENT_TIMESTAMP"]
+    parameters: list[str | float] = []
+    for column, value in (
+        ("name", name),
+        ("venue", venue),
+        ("category", category),
+    ):
+        if value is not None and value.strip():
+            conditions.append(f"LOWER({column}) LIKE LOWER(?)")
+            parameters.append(f"%{value.strip()}%")
+    if start_date is not None:
+        conditions.append("date(starts_at) >= ?")
+        parameters.append(start_date.isoformat())
+    if end_date is not None:
+        conditions.append("date(starts_at) <= ?")
+        parameters.append(end_date.isoformat())
+    if min_price is not None:
+        conditions.append("ticket_price >= ?")
+        parameters.append(min_price)
+    if max_price is not None:
+        conditions.append("ticket_price <= ?")
+        parameters.append(max_price)
+
+    query = f"""
+        SELECT id, event_code, name, venue, category, starts_at,
+               ticket_price, seats_available
+        FROM events
+        WHERE {" AND ".join(conditions)}
+        ORDER BY starts_at
+    """
+    with closing(get_connection()) as connection:
+        rows = connection.execute(query, parameters).fetchall()
+
+    return [EventResponse(**dict(row)) for row in rows]
 
 
 @router.get("", response_model=list[EventResponse])
