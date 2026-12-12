@@ -214,4 +214,49 @@ describe('event dashboard', () => {
       /2 tickets booked/i,
     );
   });
+
+  it('shows the logged-in user bookings and cancellation controls', async () => {
+    localStorage.setItem('ticketnest_access_token', 'test-token');
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => [],
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => [
+          {
+            id: 11,
+            event_id: 1,
+            event_code: 'CONCERT-001',
+            event_name: 'Summer Concert',
+            venue: 'City Arena',
+            category: 'concert',
+            starts_at: '2030-07-15T19:30:00+00:00',
+            tickets: 2,
+            total_price: 150,
+            booked_at: '2030-01-01T12:00:00+00:00',
+            status: 'confirmed',
+          },
+        ],
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<App />);
+    await screen.findByRole('heading', { name: /upcoming events/i });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /my bookings/i }),
+    );
+
+    expect(
+      await screen.findByRole('heading', { name: /my bookings/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Summer Concert')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /cancel/i }),
+    ).toBeInTheDocument();
+  });
 });
