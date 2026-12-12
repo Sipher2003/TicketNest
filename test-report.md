@@ -61,3 +61,4 @@ Runtime servers were started locally and probed:
 - Vite frontend: HTTP `200`
 - Registration, login, event dashboard, booking, My Bookings, and admin event
   management flows were exercised in the browser
+- The PDF-derived frontend redesign was exercised at desktop and mobile widths

@@ -116,7 +116,13 @@ validation results.
 
 Application screenshots are available in [screenshots/](./screenshots):
 
-- [Registration](./screenshots/registration.png)
+- [Registration redesign](./screenshots/registration.png)
+- [Upcoming events redesign](./screenshots/dashboard-redesign.png)
+- [Mobile upcoming events redesign](./screenshots/dashboard-mobile-redesign.png)
+- [Booking review redesign](./screenshots/booking-review-redesign.png)
+- [Booking confirmed redesign](./screenshots/booking-confirmed-redesign.png)
+- [My Bookings redesign](./screenshots/my-bookings-redesign.png)
+- [Admin event management redesign](./screenshots/manage-events-redesign.png)
 - [Event dashboard](./screenshots/dashboard.png)
 - [Booking confirmation](./screenshots/booking-confirmation.png)
 - [My Bookings](./screenshots/my-bookings.png)

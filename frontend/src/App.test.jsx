@@ -12,7 +12,7 @@ describe('registration screen', () => {
     render(<App />);
 
     expect(
-      screen.getByRole('heading', { name: /create your account/i }),
+      screen.getByRole('heading', { name: /create an account/i }),
     ).toBeInTheDocument();
     expect(screen.getByLabelText(/name/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/email/i)).toBeInTheDocument();
@@ -198,6 +198,13 @@ describe('event dashboard', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: /^book$/i }));
 
+    expect(
+      await screen.findByRole('heading', { name: /review booking/i }),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: /confirm booking/i }),
+    );
+
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
         '/api/events/1/book',
@@ -210,9 +217,9 @@ describe('event dashboard', () => {
         }),
       );
     });
-    expect(await screen.findByRole('status')).toHaveTextContent(
-      /2 tickets booked/i,
-    );
+    expect(
+      await screen.findByRole('heading', { name: /booking confirmed/i }),
+    ).toBeInTheDocument();
   });
 
   it('shows the logged-in user bookings and cancellation controls', async () => {
@@ -276,7 +283,7 @@ describe('event dashboard', () => {
     await screen.findByRole('heading', { name: /upcoming events/i });
 
     fireEvent.click(
-      screen.getByRole('button', { name: /manage events/i }),
+      screen.getByRole('button', { name: /^manage$/i }),
     );
 
     expect(
@@ -314,7 +321,7 @@ describe('event dashboard', () => {
     render(<App />);
     await screen.findByRole('heading', { name: /upcoming events/i });
     fireEvent.click(
-      screen.getByRole('button', { name: /manage events/i }),
+      screen.getByRole('button', { name: /^manage$/i }),
     );
 
     expect(
@@ -369,14 +376,21 @@ describe('event dashboard', () => {
     render(<App />);
     await screen.findByRole('heading', { name: /upcoming events/i });
     fireEvent.click(
-      screen.getByRole('button', { name: /manage events/i }),
+      screen.getByRole('button', { name: /^manage$/i }),
     );
     await screen.findByRole('heading', { name: /manage events/i });
 
-    fireEvent.change(screen.getByLabelText(/add seats/i), {
+    fireEvent.click(
+      screen.getByRole('button', { name: /\+ add seats/i }),
+    );
+    await screen.findByRole('heading', { name: /^add seats$/i });
+
+    fireEvent.change(screen.getByLabelText(/additional seats/i), {
       target: { value: '10' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /^add seats$/i }));
+    fireEvent.click(
+      screen.getByRole('button', { name: /confirm and add seats/i }),
+    );
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
