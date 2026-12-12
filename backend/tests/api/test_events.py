@@ -1,11 +1,13 @@
 import os
 import subprocess
 import sys
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from app.database import get_connection
 from app.main import app
 
 client = TestClient(app)
@@ -191,3 +193,46 @@ def test_admin_can_delete_event(monkeypatch):
     events_response = client.get("/api/events", headers=headers)
     assert events_response.status_code == 200
     assert all(event["id"] != event_id for event in events_response.json())
+
+
+def test_search_events_filters_by_partial_name():
+    registration = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Ada Lovelace",
+            "email": "ada@example.com",
+            "password": "SecurePass123!",
+        },
+    )
+    assert registration.status_code == 201
+    login = client.post(
+        "/api/auth/login",
+        json={"email": "ada@example.com", "password": "SecurePass123!"},
+    )
+    assert login.status_code == 200
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+    starts_at = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
+    with closing(get_connection()) as connection:
+        connection.executemany(
+            """
+            INSERT INTO events (
+                event_code, name, venue, category, starts_at,
+                ticket_price, seats_available
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            [
+                ("JAZZ-001", "Midnight Jazz Session", "Blue Room", "concert", starts_at, 40, 80),
+                ("ROCK-001", "Rock Festival", "City Arena", "concert", starts_at, 60, 200),
+            ],
+        )
+        connection.commit()
+
+    response = client.get(
+        "/api/events/search",
+        params={"name": "Jazz"},
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+    assert [event["event_code"] for event in response.json()] == ["JAZZ-001"]
