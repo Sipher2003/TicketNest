@@ -259,4 +259,32 @@ describe('event dashboard', () => {
       screen.getByRole('button', { name: /cancel/i }),
     ).toBeInTheDocument();
   });
+
+  it('shows admin event management controls to an admin', async () => {
+    localStorage.setItem('ticketnest_access_token', 'test-token');
+    localStorage.setItem('ticketnest_user_role', 'admin');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => [],
+      }),
+    );
+
+    render(<App />);
+    await screen.findByRole('heading', { name: /upcoming events/i });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /manage events/i }),
+    );
+
+    expect(
+      await screen.findByRole('heading', { name: /manage events/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText(/event code/i)).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /create event/i }),
+    ).toBeInTheDocument();
+  });
 });
