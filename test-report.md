@@ -51,3 +51,13 @@ Frontend production build result:
 ```text
 vite build completed successfully
 ```
+
+## Runtime validation
+
+Runtime servers were started locally and probed:
+
+- FastAPI `/docs`: HTTP `200`
+- FastAPI protected `/api/events` without a token: HTTP `401`
+- Vite frontend: HTTP `200`
+- Registration, login, event dashboard, booking, My Bookings, and admin event
+  management flows were exercised in the browser

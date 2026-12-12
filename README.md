@@ -114,10 +114,13 @@ validation results.
 
 ## Screenshots
 
-Application screenshots should be placed in [screenshots/](./screenshots)
-after final UI/runtime validation. Recommended screenshots include registration,
-login, the event dashboard, event search, booking, My Bookings, and admin event
-management.
+Application screenshots are available in [screenshots/](./screenshots):
+
+- [Registration](./screenshots/registration.png)
+- [Event dashboard](./screenshots/dashboard.png)
+- [Booking confirmation](./screenshots/booking-confirmation.png)
+- [My Bookings](./screenshots/my-bookings.png)
+- [Admin event management](./screenshots/admin-events.png)
 
 ## My AI Usage
 
