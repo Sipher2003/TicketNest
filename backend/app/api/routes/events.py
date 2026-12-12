@@ -98,3 +98,56 @@ def create_event(
         ) from error
 
     return EventResponse(**dict(event))
+
+
+@router.put("/{event_id}", response_model=EventResponse)
+def update_event(
+    event_id: int,
+    request: EventCreateRequest,
+    admin_id: str = Depends(get_current_admin_id),
+) -> EventResponse:
+    starts_at = request.starts_at
+    if starts_at.tzinfo is None:
+        starts_at = starts_at.replace(tzinfo=timezone.utc)
+
+    try:
+        with closing(get_connection()) as connection:
+            cursor = connection.execute(
+                """
+                UPDATE events
+                SET event_code = ?, name = ?, venue = ?, category = ?,
+                    starts_at = ?, ticket_price = ?, seats_available = ?
+                WHERE id = ?
+                """,
+                (
+                    request.event_code,
+                    request.name,
+                    request.venue,
+                    request.category,
+                    starts_at.isoformat(),
+                    request.ticket_price,
+                    request.seats_available,
+                    event_id,
+                ),
+            )
+            if cursor.rowcount == 0:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Event not found.",
+                )
+            connection.commit()
+            event = connection.execute(
+                """
+                SELECT id, event_code, name, venue, category, starts_at,
+                       ticket_price, seats_available
+                FROM events WHERE id = ?
+                """,
+                (event_id,),
+            ).fetchone()
+    except sqlite3.IntegrityError as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="An event with this event code already exists.",
+        ) from error
+
+    return EventResponse(**dict(event))
