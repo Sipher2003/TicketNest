@@ -1,11 +1,13 @@
 import os
 import subprocess
 import sys
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from fastapi.testclient import TestClient
 
+from app.database import get_connection
 from app.main import app
 
 client = TestClient(app)
@@ -90,3 +92,78 @@ def test_user_can_book_tickets_and_seats_decrease(monkeypatch):
     assert events_response.status_code == 200
     event = next(event for event in events_response.json() if event["id"] == event_id)
     assert event["seats_available"] == 3
+
+
+def test_user_can_view_only_their_own_bookings():
+    first_user = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Ada Lovelace",
+            "email": "ada@example.com",
+            "password": "SecurePass123!",
+        },
+    )
+    second_user = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Grace Hopper",
+            "email": "grace@example.com",
+            "password": "AnotherPass123!",
+        },
+    )
+    assert first_user.status_code == 201
+    assert second_user.status_code == 201
+
+    booked_at = datetime.now(timezone.utc).isoformat()
+    starts_at = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
+    with closing(get_connection()) as connection:
+        event_cursor = connection.execute(
+            """
+            INSERT INTO events (
+                event_code, name, venue, category, starts_at,
+                ticket_price, seats_available
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                "MY-BOOKINGS-001",
+                "My Bookings Concert",
+                "City Arena",
+                "concert",
+                starts_at,
+                40,
+                20,
+            ),
+        )
+        event_id = event_cursor.lastrowid
+        first_booking = connection.execute(
+            """
+            INSERT INTO bookings (
+                user_id, event_id, tickets, total_price, booked_at, status
+            ) VALUES (?, ?, ?, ?, ?, 'confirmed')
+            """,
+            (first_user.json()["id"], event_id, 2, 80.0, booked_at),
+        )
+        connection.execute(
+            """
+            INSERT INTO bookings (
+                user_id, event_id, tickets, total_price, booked_at, status
+            ) VALUES (?, ?, ?, ?, ?, 'confirmed')
+            """,
+            (second_user.json()["id"], event_id, 1, 40.0, booked_at),
+        )
+        connection.commit()
+
+    login = client.post(
+        "/api/auth/login",
+        json={"email": "ada@example.com", "password": "SecurePass123!"},
+    )
+    assert login.status_code == 200
+    response = client.get(
+        "/api/bookings/me",
+        headers={"Authorization": f"Bearer {login.json()['access_token']}"},
+    )
+
+    assert response.status_code == 200
+    assert [booking["id"] for booking in response.json()] == [
+        first_booking.lastrowid
+    ]
