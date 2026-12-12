@@ -8,6 +8,7 @@ export default function App() {
   const [events, setEvents] = useState([]);
   const [eventsLoading, setEventsLoading] = useState(false);
   const [eventsError, setEventsError] = useState('');
+  const [eventSearch, setEventSearch] = useState('');
   const [isSignedIn, setIsSignedIn] = useState(
     Boolean(localStorage.getItem('ticketnest_access_token')),
   );
@@ -28,6 +29,32 @@ export default function App() {
       });
       if (!response.ok) {
         setEventsError('Unable to load upcoming events.');
+        return;
+      }
+      setEvents(await response.json());
+    } catch {
+      setEventsError('Unable to reach the server.');
+    } finally {
+      setEventsLoading(false);
+    }
+  }
+
+  async function searchEvents(value) {
+    setEventSearch(value);
+    const token = localStorage.getItem('ticketnest_access_token');
+    if (!token) return;
+
+    setEventsLoading(true);
+    setEventsError('');
+    try {
+      const endpoint = value.trim()
+        ? `/api/events/search?name=${encodeURIComponent(value.trim())}`
+        : '/api/events';
+      const response = await fetch(endpoint, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) {
+        setEventsError('Unable to search upcoming events.');
         return;
       }
       setEvents(await response.json());
@@ -139,6 +166,24 @@ export default function App() {
                 <h1 className="mt-2 text-4xl font-semibold tracking-tight">
                   Upcoming events
                 </h1>
+              </div>
+
+              <div className="mb-6">
+                <label
+                  className="mb-2 block text-sm font-medium text-slate-200"
+                  htmlFor="event-search"
+                >
+                  Search events
+                </label>
+                <input
+                  aria-label="Search events"
+                  className="w-full rounded-xl border border-white/10 bg-slate-900 px-4 py-3 text-slate-100 outline-none placeholder:text-slate-600 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-400/20"
+                  id="event-search"
+                  type="search"
+                  value={eventSearch}
+                  onChange={(event) => searchEvents(event.target.value)}
+                  placeholder="Search by event name"
+                />
               </div>
               <button
                 type="button"
