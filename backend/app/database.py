@@ -18,10 +18,18 @@ def get_connection() -> sqlite3.Connection:
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL,
             email TEXT NOT NULL UNIQUE,
-            password_hash TEXT NOT NULL
+            password_hash TEXT NOT NULL,
+            role TEXT NOT NULL DEFAULT 'user'
         )
         """
     )
+    user_columns = {
+        row["name"] for row in connection.execute("PRAGMA table_info(users)")
+    }
+    if "role" not in user_columns:
+        connection.execute(
+            "ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'"
+        )
     connection.execute(
         """
         CREATE TABLE IF NOT EXISTS events (
