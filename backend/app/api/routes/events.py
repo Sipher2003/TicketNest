@@ -37,6 +37,10 @@ class BookingRequest(BaseModel):
     tickets: int = Field(ge=1, strict=True)
 
 
+class AddSeatsRequest(BaseModel):
+    seats: int = Field(ge=1, strict=True)
+
+
 class BookingResponse(BaseModel):
     id: int
     user_id: int
@@ -251,6 +255,39 @@ def book_event(
         booked_at=booked_at,
         status="confirmed",
     )
+
+
+@router.post("/{event_id}/add-seats", response_model=EventResponse)
+def add_event_seats(
+    event_id: int,
+    request: AddSeatsRequest,
+    admin_id: str = Depends(get_current_admin_id),
+) -> EventResponse:
+    with closing(get_connection()) as connection:
+        cursor = connection.execute(
+            """
+            UPDATE events
+            SET seats_available = seats_available + ?
+            WHERE id = ?
+            """,
+            (request.seats, event_id),
+        )
+        if cursor.rowcount == 0:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Event not found.",
+            )
+        event = connection.execute(
+            """
+            SELECT id, event_code, name, venue, category, starts_at,
+                   ticket_price, seats_available
+            FROM events WHERE id = ?
+            """,
+            (event_id,),
+        ).fetchone()
+        connection.commit()
+
+    return EventResponse(**dict(event))
 
 
 @router.put("/{event_id}", response_model=EventResponse)
