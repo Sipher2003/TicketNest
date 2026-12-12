@@ -1,16 +1,21 @@
 import { useState } from 'react';
 
 export default function App() {
+  const [authView, setAuthView] = useState('register');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
 
+  function switchAuthView(view) {
+    setAuthView(view);
+    setErrorMessage('');
+    setSuccessMessage('');
+  }
+
   async function handleRegistration(event) {
     event.preventDefault();
     const form = event.currentTarget;
-    const formData = new FormData(form);
-    const registration = Object.fromEntries(formData.entries());
-
+    const registration = Object.fromEntries(new FormData(form).entries());
     setErrorMessage('');
     setSuccessMessage('');
     setIsSubmitting(true);
@@ -25,15 +30,49 @@ export default function App() {
 
       if (!response.ok) {
         const detail = result.detail;
-        const message = Array.isArray(detail)
-          ? detail.map((issue) => issue.msg).join(' ')
-          : detail;
-        setErrorMessage(message || 'Registration could not be completed.');
+        setErrorMessage(
+          Array.isArray(detail)
+            ? detail.map((issue) => issue.msg).join(' ')
+            : detail || 'Registration could not be completed.',
+        );
         return;
       }
 
       setSuccessMessage('Account created successfully. You can now sign in.');
       form.reset();
+    } catch {
+      setErrorMessage(
+        'Unable to reach the server. Check your connection and try again.',
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  async function handleLogin(event) {
+    event.preventDefault();
+    const credentials = Object.fromEntries(
+      new FormData(event.currentTarget).entries(),
+    );
+    setErrorMessage('');
+    setSuccessMessage('');
+    setIsSubmitting(true);
+
+    try {
+      const response = await fetch('/api/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(credentials),
+      });
+      const result = await response.json();
+
+      if (!response.ok) {
+        setErrorMessage(result.detail || 'Sign-in could not be completed.');
+        return;
+      }
+
+      localStorage.setItem('ticketnest_access_token', result.access_token);
+      setSuccessMessage('Signed in successfully.');
     } catch {
       setErrorMessage(
         'Unable to reach the server. Check your connection and try again.',
@@ -71,94 +110,141 @@ export default function App() {
           </div>
 
           <div className="mx-auto w-full max-w-md rounded-3xl border border-white/10 bg-white/[0.04] p-7 shadow-2xl shadow-black/30 sm:p-9">
-            <div className="mb-8">
-              <h2 className="text-2xl font-semibold tracking-tight">
-                Create your account
-              </h2>
-              <p className="mt-2 text-sm text-slate-400">
-                Join TicketNest to discover and book upcoming events.
-              </p>
-            </div>
-
-            <form className="space-y-5" onSubmit={handleRegistration}>
-              {errorMessage && (
-                <p
-                  className="rounded-xl border border-rose-400/20 bg-rose-400/10 px-4 py-3 text-sm text-rose-200"
-                  role="alert"
-                >
-                  {errorMessage}
-                </p>
-              )}
-              {successMessage && (
-                <p
-                  className="rounded-xl border border-emerald-400/20 bg-emerald-400/10 px-4 py-3 text-sm text-emerald-200"
-                  role="status"
-                >
-                  {successMessage}
-                </p>
-              )}
-              <div>
-                <label
-                  className="mb-2 block text-sm font-medium text-slate-200"
-                  htmlFor="name"
-                >
-                  Name
-                </label>
-                <input
-                  autoComplete="name"
-                  className="w-full rounded-xl border border-white/10 bg-slate-900 px-4 py-3 text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-400/20"
-                  id="name"
-                  name="name"
-                  placeholder="Your name"
-                  required
-                  type="text"
-                />
-              </div>
-              <div>
-                <label
-                  className="mb-2 block text-sm font-medium text-slate-200"
-                  htmlFor="email"
-                >
-                  Email
-                </label>
-                <input
-                  autoComplete="email"
-                  className="w-full rounded-xl border border-white/10 bg-slate-900 px-4 py-3 text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-400/20"
-                  id="email"
-                  name="email"
-                  placeholder="you@example.com"
-                  required
-                  type="email"
-                />
-              </div>
-              <div>
-                <label
-                  className="mb-2 block text-sm font-medium text-slate-200"
-                  htmlFor="password"
-                >
-                  Password
-                </label>
-                <input
-                  autoComplete="new-password"
-                  className="w-full rounded-xl border border-white/10 bg-slate-900 px-4 py-3 text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-400/20"
-                  id="password"
-                  name="password"
-                  placeholder="Create a password"
-                  required
-                  type="password"
-                />
-              </div>
-              <button
-                className="w-full rounded-xl bg-indigo-400 px-4 py-3 font-semibold text-slate-950 transition hover:bg-indigo-300 focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:ring-offset-2 focus:ring-offset-slate-950"
-                disabled={isSubmitting}
-                type="submit"
-              >
-                {isSubmitting ? 'Creating account...' : 'Register'}
-              </button>
-            </form>
+            {authView === 'register' ? (
+              <>
+                <div className="mb-8">
+                  <h2 className="text-2xl font-semibold tracking-tight">
+                    Create your account
+                  </h2>
+                  <p className="mt-2 text-sm text-slate-400">
+                    Join TicketNest to discover and book upcoming events.
+                  </p>
+                </div>
+                <form className="space-y-5" onSubmit={handleRegistration}>
+                  <AuthMessages
+                    errorMessage={errorMessage}
+                    successMessage={successMessage}
+                  />
+                  <TextField id="name" label="Name" name="name" type="text" />
+                  <TextField
+                    id="email"
+                    label="Email"
+                    name="email"
+                    type="email"
+                  />
+                  <TextField
+                    id="password"
+                    label="Password"
+                    name="password"
+                    type="password"
+                  />
+                  <button
+                    className="w-full rounded-xl bg-indigo-400 px-4 py-3 font-semibold text-slate-950 transition hover:bg-indigo-300 disabled:cursor-not-allowed disabled:opacity-60"
+                    disabled={isSubmitting}
+                    type="submit"
+                  >
+                    {isSubmitting ? 'Creating account...' : 'Register'}
+                  </button>
+                  <button
+                    className="w-full text-sm font-medium text-indigo-300"
+                    type="button"
+                    onClick={() => switchAuthView('login')}
+                  >
+                    Already have an account? Sign in
+                  </button>
+                </form>
+              </>
+            ) : (
+              <>
+                <div className="mb-8">
+                  <h2 className="text-2xl font-semibold tracking-tight">
+                    Welcome back
+                  </h2>
+                  <p className="mt-2 text-sm text-slate-400">
+                    Sign in to view and book upcoming events.
+                  </p>
+                </div>
+                <form className="space-y-5" onSubmit={handleLogin}>
+                  <AuthMessages
+                    errorMessage={errorMessage}
+                    successMessage={successMessage}
+                  />
+                  <TextField
+                    id="email"
+                    label="Email"
+                    name="email"
+                    type="email"
+                  />
+                  <TextField
+                    id="password"
+                    label="Password"
+                    name="password"
+                    type="password"
+                  />
+                  <button
+                    className="w-full rounded-xl bg-indigo-400 px-4 py-3 font-semibold text-slate-950 transition hover:bg-indigo-300 disabled:cursor-not-allowed disabled:opacity-60"
+                    disabled={isSubmitting}
+                    type="submit"
+                  >
+                    {isSubmitting ? 'Signing in...' : 'Log in'}
+                  </button>
+                  <button
+                    className="w-full text-sm font-medium text-indigo-300"
+                    type="button"
+                    onClick={() => switchAuthView('register')}
+                  >
+                    New to TicketNest? Register
+                  </button>
+                </form>
+              </>
+            )}
           </div>
         </section>
       </div>
     </main>
+  );
+}
+
+function AuthMessages({ errorMessage, successMessage }) {
+  return (
+    <>
+      {errorMessage && (
+        <p
+          className="rounded-xl border border-rose-400/20 bg-rose-400/10 px-4 py-3 text-sm text-rose-200"
+          role="alert"
+        >
+          {errorMessage}
+        </p>
+      )}
+      {successMessage && (
+        <p
+          className="rounded-xl border border-emerald-400/20 bg-emerald-400/10 px-4 py-3 text-sm text-emerald-200"
+          role="status"
+        >
+          {successMessage}
+        </p>
+      )}
+    </>
+  );
+}
+
+function TextField({ id, label, name, type }) {
+  return (
+    <div>
+      <label
+        className="mb-2 block text-sm font-medium text-slate-200"
+        htmlFor={id}
+      >
+        {label}
+      </label>
+      <input
+        autoComplete={type === 'password' ? 'current-password' : type}
+        className="w-full rounded-xl border border-white/10 bg-slate-900 px-4 py-3 text-slate-100 outline-none transition placeholder:text-slate-600 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-400/20"
+        id={id}
+        name={name}
+        required
+        type={type}
+      />
+    </div>
   );
 }
