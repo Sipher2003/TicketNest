@@ -11,6 +11,7 @@ export default function App() {
   const [eventSearch, setEventSearch] = useState('');
   const [ticketCounts, setTicketCounts] = useState({});
   const [bookingMessage, setBookingMessage] = useState('');
+  const [seatAdditions, setSeatAdditions] = useState({});
   const [activePage, setActivePage] = useState('events');
   const [userRole, setUserRole] = useState(
     localStorage.getItem('ticketnest_user_role') || 'user',
@@ -180,6 +181,96 @@ export default function App() {
       }
       setBookingMessage(`Event ${result.event_code} created successfully.`);
       form.reset();
+      await loadEvents(token);
+    } catch {
+      setEventsError('Unable to reach the server.');
+    }
+  }
+
+  async function updateEvent(event) {
+    const token = localStorage.getItem('ticketnest_access_token');
+    if (!token) return;
+
+    setEventsError('');
+    setBookingMessage('');
+    try {
+      const response = await fetch(`/api/events/${event.id}`, {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          event_code: event.event_code,
+          name: event.name,
+          venue: event.venue,
+          category: event.category,
+          starts_at: event.starts_at,
+          ticket_price: event.ticket_price,
+          seats_available: event.seats_available,
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setEventsError(result.detail || 'Unable to update event.');
+        return;
+      }
+      setBookingMessage(`Event ${result.event_code} updated successfully.`);
+      await loadEvents(token);
+    } catch {
+      setEventsError('Unable to reach the server.');
+    }
+  }
+
+  async function deleteEvent(eventId) {
+    const token = localStorage.getItem('ticketnest_access_token');
+    if (!token) return;
+
+    setEventsError('');
+    setBookingMessage('');
+    try {
+      const response = await fetch(`/api/events/${eventId}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) {
+        const result = await response.json();
+        setEventsError(result.detail || 'Unable to delete event.');
+        return;
+      }
+      setBookingMessage('Event deleted successfully.');
+      await loadEvents(token);
+    } catch {
+      setEventsError('Unable to reach the server.');
+    }
+  }
+
+  async function addSeats(eventId) {
+    const token = localStorage.getItem('ticketnest_access_token');
+    if (!token) return;
+    const seats = Number(seatAdditions[eventId] ?? 1);
+    if (!Number.isInteger(seats) || seats < 1) {
+      setEventsError('Seats must be a whole number of at least 1.');
+      return;
+    }
+
+    setEventsError('');
+    setBookingMessage('');
+    try {
+      const response = await fetch(`/api/events/${eventId}/add-seats`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ seats }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setEventsError(result.detail || 'Unable to add seats.');
+        return;
+      }
+      setBookingMessage(`${seats} seats added successfully.`);
       await loadEvents(token);
     } catch {
       setEventsError('Unable to reach the server.');
@@ -573,6 +664,46 @@ export default function App() {
                       <p className="text-sm text-slate-400">
                         {event.event_code} · {event.seats_available} seats
                       </p>
+                      <div className="mt-4 flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => updateEvent(event)}
+                          className="rounded-lg border border-white/10 px-3 py-2 text-sm"
+                        >
+                          Update
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteEvent(event.id)}
+                          className="rounded-lg border border-rose-300/30 px-3 py-2 text-sm text-rose-200"
+                        >
+                          Delete
+                        </button>
+                        <label className="sr-only" htmlFor={`add-seats-${event.id}`}>
+                          Add seats
+                        </label>
+                        <input
+                          id={`add-seats-${event.id}`}
+                          aria-label="Add seats"
+                          type="number"
+                          min="1"
+                          value={seatAdditions[event.id] ?? 1}
+                          onChange={(changeEvent) =>
+                            setSeatAdditions((current) => ({
+                              ...current,
+                              [event.id]: changeEvent.target.value,
+                            }))
+                          }
+                          className="w-16 rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-center"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => addSeats(event.id)}
+                          className="rounded-lg border border-indigo-300/30 px-3 py-2 text-sm text-indigo-200"
+                        >
+                          Add seats
+                        </button>
+                      </div>
                     </article>
                   ))}
                 </div>
