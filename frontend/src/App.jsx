@@ -12,6 +12,9 @@ export default function App() {
   const [ticketCounts, setTicketCounts] = useState({});
   const [bookingMessage, setBookingMessage] = useState('');
   const [activePage, setActivePage] = useState('events');
+  const [userRole, setUserRole] = useState(
+    localStorage.getItem('ticketnest_user_role') || 'user',
+  );
   const [bookings, setBookings] = useState([]);
   const [bookingsLoading, setBookingsLoading] = useState(false);
   const [bookingsError, setBookingsError] = useState('');
@@ -147,6 +150,42 @@ export default function App() {
     loadBookings();
   }
 
+  async function createEvent(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const eventData = Object.fromEntries(new FormData(form).entries());
+    const token = localStorage.getItem('ticketnest_access_token');
+    if (!token) return;
+
+    setEventsError('');
+    setBookingMessage('');
+    try {
+      const response = await fetch('/api/events', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          ...eventData,
+          ticket_price: Number(eventData.ticket_price),
+          seats_available: Number(eventData.seats_available),
+          starts_at: new Date(eventData.starts_at).toISOString(),
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setEventsError(result.detail || 'Unable to create event.');
+        return;
+      }
+      setBookingMessage(`Event ${result.event_code} created successfully.`);
+      form.reset();
+      await loadEvents(token);
+    } catch {
+      setEventsError('Unable to reach the server.');
+    }
+  }
+
   function switchAuthView(view) {
     setAuthView(view);
     setErrorMessage('');
@@ -213,6 +252,10 @@ export default function App() {
       }
 
       localStorage.setItem('ticketnest_access_token', result.access_token);
+      if (result.role) {
+        localStorage.setItem('ticketnest_user_role', result.role);
+        setUserRole(result.role);
+      }
       setSuccessMessage('Signed in successfully.');
       setIsSignedIn(true);
       await loadEvents(result.access_token);
@@ -243,10 +286,18 @@ export default function App() {
             <div className="mb-8 flex items-end justify-between gap-4">
               <div>
                 <p className="text-sm font-semibold uppercase tracking-[0.24em] text-indigo-300">
-                  {activePage === 'events' ? 'Discover' : 'Tickets'}
+                  {activePage === 'events'
+                    ? 'Discover'
+                    : activePage === 'bookings'
+                      ? 'Tickets'
+                      : 'Administration'}
                 </p>
                 <h1 className="mt-2 text-4xl font-semibold tracking-tight">
-                  {activePage === 'events' ? 'Upcoming events' : 'My Bookings'}
+                  {activePage === 'events'
+                    ? 'Upcoming events'
+                    : activePage === 'bookings'
+                      ? 'My Bookings'
+                      : 'Manage Events'}
                 </h1>
               </div>
               <nav className="flex items-center gap-2" aria-label="Account navigation">
@@ -264,13 +315,24 @@ export default function App() {
                 >
                   My Bookings
                 </button>
+                {userRole === 'admin' && (
+                  <button
+                    type="button"
+                    className="rounded-xl border border-white/10 px-3 py-2 text-sm"
+                    onClick={() => setActivePage('manage')}
+                  >
+                    Manage Events
+                  </button>
+                )}
                 <button
                   type="button"
                   className="rounded-xl border border-white/10 px-3 py-2 text-sm text-slate-300"
                   onClick={() => {
                     localStorage.removeItem('ticketnest_access_token');
+                    localStorage.removeItem('ticketnest_user_role');
                     setIsSignedIn(false);
                     setEvents([]);
+                    setUserRole('user');
                   }}
                 >
                   Sign out
@@ -364,7 +426,7 @@ export default function App() {
               ))}
             </div>
               </>
-            ) : (
+            ) : activePage === 'bookings' ? (
               <>
                 {bookingsLoading && (
                   <p className="text-slate-400" role="status">
@@ -407,6 +469,114 @@ export default function App() {
                   ))}
                 </div>
               </>
+            ) : (
+              <div className="grid gap-8 lg:grid-cols-[0.8fr_1.2fr]">
+                <form
+                  className="space-y-4 rounded-3xl border border-white/10 bg-white/[0.04] p-6"
+                  onSubmit={createEvent}
+                >
+                  <h2 className="text-xl font-semibold">Create Event</h2>
+                  {eventsError && (
+                    <p className="text-sm text-rose-300" role="alert">
+                      {eventsError}
+                    </p>
+                  )}
+                  {bookingMessage && (
+                    <p className="text-sm text-emerald-300" role="status">
+                      {bookingMessage}
+                    </p>
+                  )}
+                  <label className="block text-sm" htmlFor="event-code">
+                    Event code
+                  </label>
+                  <input
+                    id="event-code"
+                    name="event_code"
+                    required
+                    className="w-full rounded-xl border border-white/10 bg-slate-900 px-4 py-3"
+                  />
+                  <label className="block text-sm" htmlFor="event-name">
+                    Event name
+                  </label>
+                  <input
+                    id="event-name"
+                    name="name"
+                    required
+                    className="w-full rounded-xl border border-white/10 bg-slate-900 px-4 py-3"
+                  />
+                  <label className="block text-sm" htmlFor="event-venue">
+                    Venue
+                  </label>
+                  <input
+                    id="event-venue"
+                    name="venue"
+                    required
+                    className="w-full rounded-xl border border-white/10 bg-slate-900 px-4 py-3"
+                  />
+                  <label className="block text-sm" htmlFor="event-category">
+                    Category
+                  </label>
+                  <input
+                    id="event-category"
+                    name="category"
+                    required
+                    className="w-full rounded-xl border border-white/10 bg-slate-900 px-4 py-3"
+                  />
+                  <label className="block text-sm" htmlFor="event-start">
+                    Date and time
+                  </label>
+                  <input
+                    id="event-start"
+                    name="starts_at"
+                    required
+                    type="datetime-local"
+                    className="w-full rounded-xl border border-white/10 bg-slate-900 px-4 py-3"
+                  />
+                  <label className="block text-sm" htmlFor="ticket-price">
+                    Ticket price
+                  </label>
+                  <input
+                    id="ticket-price"
+                    name="ticket_price"
+                    required
+                    min="0"
+                    step="0.01"
+                    type="number"
+                    className="w-full rounded-xl border border-white/10 bg-slate-900 px-4 py-3"
+                  />
+                  <label className="block text-sm" htmlFor="seats-available">
+                    Seats available
+                  </label>
+                  <input
+                    id="seats-available"
+                    name="seats_available"
+                    required
+                    min="0"
+                    type="number"
+                    className="w-full rounded-xl border border-white/10 bg-slate-900 px-4 py-3"
+                  />
+                  <button
+                    type="submit"
+                    className="w-full rounded-xl bg-indigo-400 px-4 py-3 font-semibold text-slate-950"
+                  >
+                    Create Event
+                  </button>
+                </form>
+                <div>
+                  <h2 className="mb-4 text-xl font-semibold">Existing events</h2>
+                  {events.map((event) => (
+                    <article
+                      key={event.id}
+                      className="mb-3 rounded-2xl border border-white/10 bg-white/[0.04] p-4"
+                    >
+                      <h3 className="font-semibold">{event.name}</h3>
+                      <p className="text-sm text-slate-400">
+                        {event.event_code} · {event.seats_available} seats
+                      </p>
+                    </article>
+                  ))}
+                </div>
+              </div>
             )}
           </section>
         ) : (
