@@ -88,6 +88,20 @@ def test_user_can_book_tickets_and_seats_decrease(monkeypatch):
     assert booking["status"] == "confirmed"
     assert booking["booked_at"]
 
+    zero_ticket_response = client.post(
+        f"/api/events/{event_id}/book",
+        headers=user_headers,
+        json={"tickets": 0},
+    )
+    assert zero_ticket_response.status_code == 422
+
+    over_capacity_response = client.post(
+        f"/api/events/{event_id}/book",
+        headers=user_headers,
+        json={"tickets": 4},
+    )
+    assert over_capacity_response.status_code == 409
+
     events_response = client.get("/api/events", headers=user_headers)
     assert events_response.status_code == 200
     event = next(event for event in events_response.json() if event["id"] == event_id)
