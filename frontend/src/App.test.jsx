@@ -1,7 +1,11 @@
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import App from './App.jsx';
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 describe('registration screen', () => {
   it('shows the fields needed to create an account', () => {
@@ -16,5 +20,47 @@ describe('registration screen', () => {
     expect(
       screen.getByRole('button', { name: /register/i }),
     ).toBeInTheDocument();
+  });
+
+  it('submits registration details and confirms account creation', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 201,
+      json: async () => ({
+        id: 1,
+        name: 'Ada Lovelace',
+        email: 'ada@example.com',
+      }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<App />);
+
+    fireEvent.change(screen.getByLabelText(/name/i), {
+      target: { value: 'Ada Lovelace' },
+    });
+    fireEvent.change(screen.getByLabelText(/email/i), {
+      target: { value: 'ada@example.com' },
+    });
+    fireEvent.change(screen.getByLabelText(/password/i), {
+      target: { value: 'SecurePass123!' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /register/i }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/auth/register',
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({
+            name: 'Ada Lovelace',
+            email: 'ada@example.com',
+            password: 'SecurePass123!',
+          }),
+        }),
+      );
+    });
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      /account created/i,
+    );
   });
 });
