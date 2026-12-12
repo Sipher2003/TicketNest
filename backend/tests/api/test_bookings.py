@@ -225,6 +225,12 @@ def test_user_can_cancel_booking_and_seats_are_restored():
 
     assert response.status_code == 200
     assert response.json()["status"] == "cancelled"
+    duplicate_cancel = client.post(
+        f"/api/bookings/{booking_cursor.lastrowid}/cancel",
+        headers=headers,
+    )
+    assert duplicate_cancel.status_code == 409
+
     events_response = client.get("/api/events", headers=headers)
     assert events_response.status_code == 200
     event = next(event for event in events_response.json() if event["id"] == event_id)
