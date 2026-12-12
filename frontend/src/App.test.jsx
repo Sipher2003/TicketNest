@@ -157,4 +157,61 @@ describe('event dashboard', () => {
       );
     });
   });
+
+  it('books tickets from an event card', async () => {
+    localStorage.setItem('ticketnest_access_token', 'test-token');
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => [
+          {
+            id: 1,
+            event_code: 'CONCERT-001',
+            name: 'Summer Concert',
+            venue: 'City Arena',
+            category: 'concert',
+            starts_at: '2030-07-15T19:30:00+00:00',
+            ticket_price: 75,
+            seats_available: 500,
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 201,
+        json: async () => ({
+          id: 1,
+          event_id: 1,
+          tickets: 2,
+          total_price: 150,
+          status: 'confirmed',
+        }),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<App />);
+    await screen.findByText('Summer Concert');
+
+    fireEvent.change(screen.getByLabelText(/ticket count/i), {
+      target: { value: '2' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /book/i }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/events/1/book',
+        expect.objectContaining({
+          method: 'POST',
+          headers: expect.objectContaining({
+            Authorization: 'Bearer test-token',
+          }),
+          body: JSON.stringify({ tickets: 2 }),
+        }),
+      );
+    });
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      /2 tickets booked/i,
+    );
+  });
 });
