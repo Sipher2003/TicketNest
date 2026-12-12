@@ -2,17 +2,15 @@ import os
 import sqlite3
 from pathlib import Path
 
-DATABASE_PATH = Path(
-    os.environ.get(
-        "TICKETNEST_DATABASE_PATH",
-        Path(__file__).resolve().parent.parent / "ticketnest.db",
-    )
-)
+DEFAULT_DATABASE_PATH = Path(__file__).resolve().parent.parent / "ticketnest.db"
 
 
 def get_connection() -> sqlite3.Connection:
-    DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    connection = sqlite3.connect(DATABASE_PATH)
+    database_path = Path(
+        os.environ.get("TICKETNEST_DATABASE_PATH", DEFAULT_DATABASE_PATH)
+    )
+    database_path.parent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(database_path)
     connection.row_factory = sqlite3.Row
     connection.execute(
         """
