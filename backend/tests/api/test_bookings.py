@@ -169,7 +169,7 @@ def test_user_can_view_only_their_own_bookings():
     ]
 
 
-def test_user_can_cancel_booking_and_seats_are_restored():
+def test_only_booking_owner_can_cancel_and_seats_are_restored():
     registration = client.post(
         "/api/auth/register",
         json={
@@ -179,6 +179,15 @@ def test_user_can_cancel_booking_and_seats_are_restored():
         },
     )
     assert registration.status_code == 201
+    other_registration = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Grace Hopper",
+            "email": "grace@example.com",
+            "password": "AnotherPass123!",
+        },
+    )
+    assert other_registration.status_code == 201
 
     starts_at = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
     booked_at = datetime.now(timezone.utc).isoformat()
@@ -217,6 +226,20 @@ def test_user_can_cancel_booking_and_seats_are_restored():
     )
     assert login.status_code == 200
     headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+    other_login = client.post(
+        "/api/auth/login",
+        json={"email": "grace@example.com", "password": "AnotherPass123!"},
+    )
+    assert other_login.status_code == 200
+    other_headers = {
+        "Authorization": f"Bearer {other_login.json()['access_token']}"
+    }
+    unauthorized_cancel = client.post(
+        f"/api/bookings/{booking_cursor.lastrowid}/cancel",
+        headers=other_headers,
+    )
+    assert unauthorized_cancel.status_code == 403
 
     response = client.post(
         f"/api/bookings/{booking_cursor.lastrowid}/cancel",
