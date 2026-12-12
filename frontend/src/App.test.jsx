@@ -81,3 +81,37 @@ describe('sign-in screen', () => {
     ).toBeInTheDocument();
   });
 });
+
+describe('event dashboard', () => {
+  it('shows upcoming event cards for a signed-in user', async () => {
+    localStorage.setItem('ticketnest_access_token', 'test-token');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => [
+          {
+            id: 1,
+            event_code: 'CONCERT-001',
+            name: 'Summer Concert',
+            venue: 'City Arena',
+            category: 'concert',
+            starts_at: '2030-07-15T19:30:00+00:00',
+            ticket_price: 75,
+            seats_available: 500,
+          },
+        ],
+      }),
+    );
+
+    render(<App />);
+
+    expect(
+      await screen.findByRole('heading', { name: /upcoming events/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Summer Concert')).toBeInTheDocument();
+    expect(screen.getByText('City Arena')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /book/i })).toBeInTheDocument();
+  });
+});

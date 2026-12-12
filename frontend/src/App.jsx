@@ -1,10 +1,42 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 export default function App() {
   const [authView, setAuthView] = useState('register');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
+  const [events, setEvents] = useState([]);
+  const [eventsLoading, setEventsLoading] = useState(false);
+  const [eventsError, setEventsError] = useState('');
+  const [isSignedIn, setIsSignedIn] = useState(
+    Boolean(localStorage.getItem('ticketnest_access_token')),
+  );
+
+  useEffect(() => {
+    const token = localStorage.getItem('ticketnest_access_token');
+    if (token) {
+      loadEvents(token);
+    }
+  }, []);
+
+  async function loadEvents(token) {
+    setEventsLoading(true);
+    setEventsError('');
+    try {
+      const response = await fetch('/api/events', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) {
+        setEventsError('Unable to load upcoming events.');
+        return;
+      }
+      setEvents(await response.json());
+    } catch {
+      setEventsError('Unable to reach the server.');
+    } finally {
+      setEventsLoading(false);
+    }
+  }
 
   function switchAuthView(view) {
     setAuthView(view);
@@ -73,6 +105,8 @@ export default function App() {
 
       localStorage.setItem('ticketnest_access_token', result.access_token);
       setSuccessMessage('Signed in successfully.');
+      setIsSignedIn(true);
+      await loadEvents(result.access_token);
     } catch {
       setErrorMessage(
         'Unable to reach the server. Check your connection and try again.',
@@ -95,6 +129,69 @@ export default function App() {
           <span className="text-xl font-bold tracking-tight">TicketNest</span>
         </header>
 
+        {isSignedIn ? (
+          <section className="flex-1 py-12">
+            <div className="mb-8 flex items-end justify-between gap-4">
+              <div>
+                <p className="text-sm font-semibold uppercase tracking-[0.24em] text-indigo-300">
+                  Discover
+                </p>
+                <h1 className="mt-2 text-4xl font-semibold tracking-tight">
+                  Upcoming events
+                </h1>
+              </div>
+              <button
+                type="button"
+                className="rounded-xl border border-white/10 px-4 py-2 text-sm text-slate-300"
+                onClick={() => {
+                  localStorage.removeItem('ticketnest_access_token');
+                  setIsSignedIn(false);
+                  setEvents([]);
+                }}
+              >
+                Sign out
+              </button>
+            </div>
+
+            {eventsLoading && (
+              <p className="text-slate-400" role="status">
+                Loading events...
+              </p>
+            )}
+            {eventsError && (
+              <p className="text-rose-300" role="alert">
+                {eventsError}
+              </p>
+            )}
+            {!eventsLoading && events.length === 0 && !eventsError && (
+              <p className="text-slate-400">No upcoming events yet.</p>
+            )}
+            <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+              {events.map((event) => (
+                <article
+                  key={event.id}
+                  className="rounded-3xl border border-white/10 bg-white/[0.04] p-6"
+                >
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-indigo-300">
+                    {event.category}
+                  </p>
+                  <h2 className="mt-3 text-2xl font-semibold">{event.name}</h2>
+                  <p className="mt-2 text-slate-400">{event.venue}</p>
+                  <div className="mt-6 flex items-center justify-between gap-3">
+                    <p className="font-semibold">${event.ticket_price}</p>
+                    <button
+                      type="button"
+                      disabled={event.seats_available < 1}
+                      className="rounded-xl bg-indigo-400 px-4 py-2 text-sm font-semibold text-slate-950 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {event.seats_available < 1 ? 'Sold out' : 'Book'}
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+        ) : (
         <section className="grid flex-1 items-center gap-12 py-16 lg:grid-cols-[1fr_0.85fr]">
           <div className="mx-auto max-w-xl">
             <p className="mb-4 text-sm font-semibold uppercase tracking-[0.24em] text-indigo-300">
@@ -200,6 +297,7 @@ export default function App() {
             )}
           </div>
         </section>
+        )}
       </div>
     </main>
   );
