@@ -236,3 +236,49 @@ def test_search_events_filters_by_partial_name():
 
     assert response.status_code == 200
     assert [event["event_code"] for event in response.json()] == ["JAZZ-001"]
+
+
+def test_admin_can_add_seats_to_event(monkeypatch):
+    admin_email = "admin@example.com"
+    admin_password = "AdminPass123!"
+    monkeypatch.setenv("TICKETNEST_ADMIN_EMAIL", admin_email)
+    monkeypatch.setenv("TICKETNEST_ADMIN_PASSWORD", admin_password)
+    seed_result = subprocess.run(
+        [sys.executable, "-m", "app.bootstrap_admin"],
+        cwd=Path(__file__).resolve().parents[2],
+        capture_output=True,
+        text=True,
+    )
+    assert seed_result.returncode == 0, seed_result.stderr
+
+    login = client.post(
+        "/api/auth/login",
+        json={"email": admin_email, "password": admin_password},
+    )
+    assert login.status_code == 200
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+    create_response = client.post(
+        "/api/events",
+        headers=headers,
+        json={
+            "event_code": "ADD-SEATS-001",
+            "name": "Seat Addition Concert",
+            "venue": "City Arena",
+            "category": "concert",
+            "starts_at": (datetime.now(timezone.utc) + timedelta(days=30)).isoformat(),
+            "ticket_price": 50.0,
+            "seats_available": 5,
+        },
+    )
+    assert create_response.status_code == 201
+    event_id = create_response.json()["id"]
+
+    response = client.post(
+        f"/api/events/{event_id}/add-seats",
+        headers=headers,
+        json={"seats": 3},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["seats_available"] == 8
