@@ -33,10 +33,6 @@ def verify_password(password: str, stored_hash: str) -> bool:
 
 
 def create_access_token(subject: str) -> str:
-    secret_key = os.environ.get("JWT_SECRET_KEY")
-    if not secret_key:
-        raise RuntimeError("JWT_SECRET_KEY must be configured to issue access tokens.")
-
     issued_at = datetime.now(timezone.utc)
     return jwt.encode(
         {
@@ -44,6 +40,21 @@ def create_access_token(subject: str) -> str:
             "iat": issued_at,
             "exp": issued_at + ACCESS_TOKEN_LIFETIME,
         },
-        secret_key,
+        get_jwt_secret_key(),
         algorithm="HS256",
     )
+
+
+def decode_access_token(token: str) -> dict:
+    return jwt.decode(
+        token,
+        get_jwt_secret_key(),
+        algorithms=["HS256"],
+    )
+
+
+def get_jwt_secret_key() -> str:
+    secret_key = os.environ.get("JWT_SECRET_KEY")
+    if not secret_key:
+        raise RuntimeError("JWT_SECRET_KEY must be configured to use access tokens.")
+    return secret_key

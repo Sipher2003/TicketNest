@@ -22,4 +22,18 @@ def get_connection() -> sqlite3.Connection:
         )
         """
     )
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            event_code TEXT NOT NULL UNIQUE,
+            name TEXT NOT NULL,
+            venue TEXT NOT NULL,
+            category TEXT NOT NULL,
+            starts_at TEXT NOT NULL,
+            ticket_price REAL NOT NULL,
+            seats_available INTEGER NOT NULL
+        )
+        """
+    )
     return connection
