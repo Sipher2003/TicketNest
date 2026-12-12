@@ -43,7 +43,7 @@ npm run build
 Frontend test result:
 
 ```text
-8 tests passed
+10 tests passed
 ```
 
 Frontend production build result:

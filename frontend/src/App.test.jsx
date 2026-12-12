@@ -324,4 +324,68 @@ describe('event dashboard', () => {
     expect(screen.getByRole('button', { name: /delete/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /add seats/i })).toBeInTheDocument();
   });
+
+  it('posts added seats from an existing event card', async () => {
+    localStorage.setItem('ticketnest_access_token', 'test-token');
+    localStorage.setItem('ticketnest_user_role', 'admin');
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => [
+          {
+            id: 1,
+            event_code: 'CONCERT-001',
+            name: 'Summer Concert',
+            venue: 'City Arena',
+            category: 'concert',
+            starts_at: '2030-07-15T19:30:00+00:00',
+            ticket_price: 75,
+            seats_available: 500,
+          },
+        ],
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          id: 1,
+          event_code: 'CONCERT-001',
+          name: 'Summer Concert',
+          venue: 'City Arena',
+          category: 'concert',
+          starts_at: '2030-07-15T19:30:00+00:00',
+          ticket_price: 75,
+          seats_available: 510,
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => [],
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    render(<App />);
+    await screen.findByRole('heading', { name: /upcoming events/i });
+    fireEvent.click(
+      screen.getByRole('button', { name: /manage events/i }),
+    );
+    await screen.findByRole('heading', { name: /manage events/i });
+
+    fireEvent.change(screen.getByLabelText(/add seats/i), {
+      target: { value: '10' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /^add seats$/i }));
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        '/api/events/1/add-seats',
+        expect.objectContaining({
+          method: 'POST',
+          body: JSON.stringify({ seats: 10 }),
+        }),
+      );
+    });
+  });
 });
