@@ -39,3 +39,4 @@ def test_login_returns_access_token_for_registered_user():
     assert response.status_code == 200
     assert response.json()["access_token"]
     assert response.json()["token_type"] == "bearer"
+    assert response.json()["role"] == "user"

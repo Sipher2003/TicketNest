@@ -30,6 +30,7 @@ class LoginRequest(BaseModel):
 class LoginResponse(BaseModel):
     access_token: str
     token_type: str
+    role: str
 
 
 @router.post(
@@ -61,7 +62,7 @@ def register_user(request: RegisterRequest) -> RegisterResponse:
 def login_user(request: LoginRequest) -> LoginResponse:
     with closing(get_connection()) as connection:
         user = connection.execute(
-            "SELECT id, password_hash FROM users WHERE email = ?",
+            "SELECT id, password_hash, role FROM users WHERE email = ?",
             (request.email,),
         ).fetchone()
 
@@ -75,4 +76,5 @@ def login_user(request: LoginRequest) -> LoginResponse:
     return LoginResponse(
         access_token=create_access_token(str(user["id"])),
         token_type="bearer",
+        role=user["role"],
     )
