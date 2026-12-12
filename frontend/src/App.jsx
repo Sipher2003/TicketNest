@@ -1,4 +1,48 @@
+import { useState } from 'react';
+
 export default function App() {
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
+
+  async function handleRegistration(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    const registration = Object.fromEntries(formData.entries());
+
+    setErrorMessage('');
+    setSuccessMessage('');
+    setIsSubmitting(true);
+
+    try {
+      const response = await fetch('/api/auth/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(registration),
+      });
+      const result = await response.json();
+
+      if (!response.ok) {
+        const detail = result.detail;
+        const message = Array.isArray(detail)
+          ? detail.map((issue) => issue.msg).join(' ')
+          : detail;
+        setErrorMessage(message || 'Registration could not be completed.');
+        return;
+      }
+
+      setSuccessMessage('Account created successfully. You can now sign in.');
+      form.reset();
+    } catch {
+      setErrorMessage(
+        'Unable to reach the server. Check your connection and try again.',
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
   return (
     <main className="min-h-screen bg-slate-950 px-5 py-10 text-slate-100 sm:py-16">
       <div className="mx-auto flex min-h-[calc(100vh-5rem)] w-full max-w-6xl flex-col">
@@ -36,10 +80,23 @@ export default function App() {
               </p>
             </div>
 
-            <form
-              className="space-y-5"
-              onSubmit={(event) => event.preventDefault()}
-            >
+            <form className="space-y-5" onSubmit={handleRegistration}>
+              {errorMessage && (
+                <p
+                  className="rounded-xl border border-rose-400/20 bg-rose-400/10 px-4 py-3 text-sm text-rose-200"
+                  role="alert"
+                >
+                  {errorMessage}
+                </p>
+              )}
+              {successMessage && (
+                <p
+                  className="rounded-xl border border-emerald-400/20 bg-emerald-400/10 px-4 py-3 text-sm text-emerald-200"
+                  role="status"
+                >
+                  {successMessage}
+                </p>
+              )}
               <div>
                 <label
                   className="mb-2 block text-sm font-medium text-slate-200"
@@ -93,9 +150,10 @@ export default function App() {
               </div>
               <button
                 className="w-full rounded-xl bg-indigo-400 px-4 py-3 font-semibold text-slate-950 transition hover:bg-indigo-300 focus:outline-none focus:ring-2 focus:ring-indigo-200 focus:ring-offset-2 focus:ring-offset-slate-950"
+                disabled={isSubmitting}
                 type="submit"
               >
-                Register
+                {isSubmitting ? 'Creating account...' : 'Register'}
               </button>
             </form>
           </div>
