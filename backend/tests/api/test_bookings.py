@@ -272,3 +272,62 @@ def test_only_booking_owner_can_cancel_and_seats_are_restored():
     assert events_response.status_code == 200
     event = next(event for event in events_response.json() if event["id"] == event_id)
     assert event["seats_available"] == 5
+
+
+def test_cannot_book_event_that_has_already_started():
+    registration = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Ada Lovelace",
+            "email": "ada@example.com",
+            "password": "SecurePass123!",
+        },
+    )
+    assert registration.status_code == 201
+
+    starts_at = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+    with closing(get_connection()) as connection:
+        event_cursor = connection.execute(
+            """
+            INSERT INTO events (
+                event_code, name, venue, category, starts_at,
+                ticket_price, seats_available
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                "PAST-001",
+                "Past Concert",
+                "City Arena",
+                "concert",
+                starts_at,
+                40,
+                5,
+            ),
+        )
+        event_id = event_cursor.lastrowid
+        connection.commit()
+
+    login = client.post(
+        "/api/auth/login",
+        json={"email": "ada@example.com", "password": "SecurePass123!"},
+    )
+    assert login.status_code == 200
+    response = client.post(
+        f"/api/events/{event_id}/book",
+        headers={"Authorization": f"Bearer {login.json()['access_token']}"},
+        json={"tickets": 2},
+    )
+
+    assert response.status_code == 409
+    with closing(get_connection()) as connection:
+        event = connection.execute(
+            "SELECT seats_available FROM events WHERE id = ?",
+            (event_id,),
+        ).fetchone()
+        booking_count = connection.execute(
+            "SELECT COUNT(*) FROM bookings WHERE event_id = ?",
+            (event_id,),
+        ).fetchone()[0]
+
+    assert event["seats_available"] == 5
+    assert booking_count == 0
