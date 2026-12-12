@@ -9,6 +9,8 @@ export default function App() {
   const [eventsLoading, setEventsLoading] = useState(false);
   const [eventsError, setEventsError] = useState('');
   const [eventSearch, setEventSearch] = useState('');
+  const [ticketCounts, setTicketCounts] = useState({});
+  const [bookingMessage, setBookingMessage] = useState('');
   const [isSignedIn, setIsSignedIn] = useState(
     Boolean(localStorage.getItem('ticketnest_access_token')),
   );
@@ -62,6 +64,36 @@ export default function App() {
       setEventsError('Unable to reach the server.');
     } finally {
       setEventsLoading(false);
+    }
+  }
+
+  async function bookEvent(eventId) {
+    const token = localStorage.getItem('ticketnest_access_token');
+    if (!token) return;
+
+    const tickets = Number(ticketCounts[eventId] ?? 1);
+    setBookingMessage('');
+    setEventsError('');
+
+    try {
+      const response = await fetch(`/api/events/${eventId}/book`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ tickets }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        setEventsError(result.detail || 'Could not complete the booking.');
+        return;
+      }
+
+      setBookingMessage(`${tickets} tickets booked successfully.`);
+      await loadEvents(token);
+    } catch {
+      setEventsError('Unable to reach the server.');
     }
   }
 
@@ -208,6 +240,11 @@ export default function App() {
                 {eventsError}
               </p>
             )}
+            {bookingMessage && (
+              <p className="mb-5 text-emerald-300" role="status">
+                {bookingMessage}
+              </p>
+            )}
             {!eventsLoading && events.length === 0 && !eventsError && (
               <p className="text-slate-400">No upcoming events yet.</p>
             )}
@@ -224,13 +261,37 @@ export default function App() {
                   <p className="mt-2 text-slate-400">{event.venue}</p>
                   <div className="mt-6 flex items-center justify-between gap-3">
                     <p className="font-semibold">${event.ticket_price}</p>
-                    <button
-                      type="button"
-                      disabled={event.seats_available < 1}
-                      className="rounded-xl bg-indigo-400 px-4 py-2 text-sm font-semibold text-slate-950 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      {event.seats_available < 1 ? 'Sold out' : 'Book'}
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <label
+                        className="sr-only"
+                        htmlFor={`ticket-count-${event.id}`}
+                      >
+                        Ticket count
+                      </label>
+                      <input
+                        id={`ticket-count-${event.id}`}
+                        aria-label="Ticket count"
+                        type="number"
+                        min="1"
+                        max={event.seats_available}
+                        value={ticketCounts[event.id] ?? 1}
+                        onChange={(changeEvent) =>
+                          setTicketCounts((current) => ({
+                            ...current,
+                            [event.id]: changeEvent.target.value,
+                          }))
+                        }
+                        className="w-16 rounded-lg border border-white/10 bg-slate-900 px-2 py-2 text-center"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => bookEvent(event.id)}
+                        disabled={event.seats_available < 1}
+                        className="rounded-xl bg-indigo-400 px-4 py-2 text-sm font-semibold text-slate-950 disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {event.seats_available < 1 ? 'Sold out' : 'Book'}
+                      </button>
+                    </div>
                   </div>
                 </article>
               ))}
