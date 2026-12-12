@@ -287,4 +287,41 @@ describe('event dashboard', () => {
       screen.getByRole('button', { name: /create event/i }),
     ).toBeInTheDocument();
   });
+
+  it('shows update, delete, and add-seats controls for an existing event', async () => {
+    localStorage.setItem('ticketnest_access_token', 'test-token');
+    localStorage.setItem('ticketnest_user_role', 'admin');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: async () => [
+          {
+            id: 1,
+            event_code: 'CONCERT-001',
+            name: 'Summer Concert',
+            venue: 'City Arena',
+            category: 'concert',
+            starts_at: '2030-07-15T19:30:00+00:00',
+            ticket_price: 75,
+            seats_available: 500,
+          },
+        ],
+      }),
+    );
+
+    render(<App />);
+    await screen.findByRole('heading', { name: /upcoming events/i });
+    fireEvent.click(
+      screen.getByRole('button', { name: /manage events/i }),
+    );
+
+    expect(
+      await screen.findByRole('heading', { name: /manage events/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /update/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /delete/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /add seats/i })).toBeInTheDocument();
+  });
 });
