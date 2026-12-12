@@ -18,3 +18,9 @@ To create or update the administrator account, set `TICKETNEST_ADMIN_EMAIL` and
 `TICKETNEST_ADMIN_PASSWORD`, then run `python -m app.bootstrap_admin` from
 `backend/`. These credentials are read from the environment, not public
 registration requests.
+
+## Frontend development
+
+From `frontend/`, run `npm install` to install dependencies, `npm run dev` to
+start the Vite development server, `npm test` to run the frontend tests, or
+`npm run build` to create a production build.
