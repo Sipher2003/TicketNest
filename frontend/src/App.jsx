@@ -11,6 +11,10 @@ export default function App() {
   const [eventSearch, setEventSearch] = useState('');
   const [ticketCounts, setTicketCounts] = useState({});
   const [bookingMessage, setBookingMessage] = useState('');
+  const [activePage, setActivePage] = useState('events');
+  const [bookings, setBookings] = useState([]);
+  const [bookingsLoading, setBookingsLoading] = useState(false);
+  const [bookingsError, setBookingsError] = useState('');
   const [isSignedIn, setIsSignedIn] = useState(
     Boolean(localStorage.getItem('ticketnest_access_token')),
   );
@@ -89,12 +93,58 @@ export default function App() {
         setEventsError(result.detail || 'Could not complete the booking.');
         return;
       }
-
       setBookingMessage(`${tickets} tickets booked successfully.`);
       await loadEvents(token);
     } catch {
       setEventsError('Unable to reach the server.');
     }
+  }
+
+  async function loadBookings() {
+    const token = localStorage.getItem('ticketnest_access_token');
+    if (!token) return;
+
+    setBookingsLoading(true);
+    setBookingsError('');
+    try {
+      const response = await fetch('/api/bookings/me', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) {
+        setBookingsError('Unable to load your bookings.');
+        return;
+      }
+      setBookings(await response.json());
+    } catch {
+      setBookingsError('Unable to reach the server.');
+    } finally {
+      setBookingsLoading(false);
+    }
+  }
+
+  async function cancelBooking(bookingId) {
+    const token = localStorage.getItem('ticketnest_access_token');
+    if (!token) return;
+
+    try {
+      const response = await fetch(`/api/bookings/${bookingId}/cancel`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) {
+        const result = await response.json();
+        setBookingsError(result.detail || 'Unable to cancel this booking.');
+        return;
+      }
+      await loadBookings();
+    } catch {
+      setBookingsError('Unable to reach the server.');
+    }
+  }
+
+  function openBookings() {
+    setActivePage('bookings');
+    loadBookings();
   }
 
   function switchAuthView(view) {
@@ -193,43 +243,60 @@ export default function App() {
             <div className="mb-8 flex items-end justify-between gap-4">
               <div>
                 <p className="text-sm font-semibold uppercase tracking-[0.24em] text-indigo-300">
-                  Discover
+                  {activePage === 'events' ? 'Discover' : 'Tickets'}
                 </p>
                 <h1 className="mt-2 text-4xl font-semibold tracking-tight">
-                  Upcoming events
+                  {activePage === 'events' ? 'Upcoming events' : 'My Bookings'}
                 </h1>
               </div>
-
-              <div className="mb-6">
-                <label
-                  className="mb-2 block text-sm font-medium text-slate-200"
-                  htmlFor="event-search"
+              <nav className="flex items-center gap-2" aria-label="Account navigation">
+                <button
+                  type="button"
+                  className="rounded-xl border border-white/10 px-3 py-2 text-sm"
+                  onClick={() => setActivePage('events')}
                 >
-                  Search events
-                </label>
-                <input
-                  aria-label="Search events"
-                  className="w-full rounded-xl border border-white/10 bg-slate-900 px-4 py-3 text-slate-100 outline-none placeholder:text-slate-600 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-400/20"
-                  id="event-search"
-                  type="search"
-                  value={eventSearch}
-                  onChange={(event) => searchEvents(event.target.value)}
-                  placeholder="Search by event name"
-                />
-              </div>
-              <button
-                type="button"
-                className="rounded-xl border border-white/10 px-4 py-2 text-sm text-slate-300"
-                onClick={() => {
-                  localStorage.removeItem('ticketnest_access_token');
-                  setIsSignedIn(false);
-                  setEvents([]);
-                }}
-              >
-                Sign out
-              </button>
+                  Events
+                </button>
+                <button
+                  type="button"
+                  className="rounded-xl border border-white/10 px-3 py-2 text-sm"
+                  onClick={openBookings}
+                >
+                  My Bookings
+                </button>
+                <button
+                  type="button"
+                  className="rounded-xl border border-white/10 px-3 py-2 text-sm text-slate-300"
+                  onClick={() => {
+                    localStorage.removeItem('ticketnest_access_token');
+                    setIsSignedIn(false);
+                    setEvents([]);
+                  }}
+                >
+                  Sign out
+                </button>
+              </nav>
             </div>
 
+            {activePage === 'events' ? (
+              <>
+                <div className="mb-6">
+                  <label
+                    className="mb-2 block text-sm font-medium text-slate-200"
+                    htmlFor="event-search"
+                  >
+                    Search events
+                  </label>
+                  <input
+                    aria-label="Search events"
+                    className="w-full rounded-xl border border-white/10 bg-slate-900 px-4 py-3 text-slate-100 outline-none placeholder:text-slate-600 focus:border-indigo-400 focus:ring-2 focus:ring-indigo-400/20"
+                    id="event-search"
+                    type="search"
+                    value={eventSearch}
+                    onChange={(event) => searchEvents(event.target.value)}
+                    placeholder="Search by event name"
+                  />
+                </div>
             {eventsLoading && (
               <p className="text-slate-400" role="status">
                 Loading events...
@@ -296,6 +363,51 @@ export default function App() {
                 </article>
               ))}
             </div>
+              </>
+            ) : (
+              <>
+                {bookingsLoading && (
+                  <p className="text-slate-400" role="status">
+                    Loading bookings...
+                  </p>
+                )}
+                {bookingsError && (
+                  <p className="text-rose-300" role="alert">
+                    {bookingsError}
+                  </p>
+                )}
+                {!bookingsLoading && bookings.length === 0 && !bookingsError && (
+                  <p className="text-slate-400">You have no bookings yet.</p>
+                )}
+                <div className="grid gap-5 md:grid-cols-2">
+                  {bookings.map((booking) => (
+                    <article
+                      key={booking.id}
+                      className="rounded-3xl border border-white/10 bg-white/[0.04] p-6"
+                    >
+                      <p className="text-xs font-semibold uppercase tracking-[0.18em] text-indigo-300">
+                        {booking.status}
+                      </p>
+                      <h2 className="mt-3 text-2xl font-semibold">
+                        {booking.event_name}
+                      </h2>
+                      <p className="mt-2 text-slate-400">
+                        {booking.venue} · {booking.tickets} tickets
+                      </p>
+                      {booking.status === 'confirmed' && (
+                        <button
+                          type="button"
+                          onClick={() => cancelBooking(booking.id)}
+                          className="mt-5 rounded-xl border border-rose-300/30 px-4 py-2 text-sm font-semibold text-rose-200"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                    </article>
+                  ))}
+                </div>
+              </>
+            )}
           </section>
         ) : (
         <section className="grid flex-1 items-center gap-12 py-16 lg:grid-cols-[1fr_0.85fr]">

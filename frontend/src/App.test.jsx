@@ -112,7 +112,7 @@ describe('event dashboard', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('Summer Concert')).toBeInTheDocument();
     expect(screen.getByText('City Arena')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /book/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^book$/i })).toBeInTheDocument();
   });
 
   it('searches events by name', async () => {
@@ -196,7 +196,7 @@ describe('event dashboard', () => {
     fireEvent.change(screen.getByLabelText(/ticket count/i), {
       target: { value: '2' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /book/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^book$/i }));
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
