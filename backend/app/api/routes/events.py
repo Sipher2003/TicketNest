@@ -2,7 +2,7 @@ from contextlib import closing
 import sqlite3
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field
 
 from app.api.dependencies import get_current_admin_id, get_current_user_id
@@ -151,3 +151,23 @@ def update_event(
         ) from error
 
     return EventResponse(**dict(event))
+
+
+@router.delete("/{event_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_event(
+    event_id: int,
+    admin_id: str = Depends(get_current_admin_id),
+) -> Response:
+    with closing(get_connection()) as connection:
+        cursor = connection.execute(
+            "DELETE FROM events WHERE id = ?",
+            (event_id,),
+        )
+        if cursor.rowcount == 0:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Event not found.",
+            )
+        connection.commit()
+
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
