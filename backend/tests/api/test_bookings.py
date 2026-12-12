@@ -167,3 +167,65 @@ def test_user_can_view_only_their_own_bookings():
     assert [booking["id"] for booking in response.json()] == [
         first_booking.lastrowid
     ]
+
+
+def test_user_can_cancel_booking_and_seats_are_restored():
+    registration = client.post(
+        "/api/auth/register",
+        json={
+            "name": "Ada Lovelace",
+            "email": "ada@example.com",
+            "password": "SecurePass123!",
+        },
+    )
+    assert registration.status_code == 201
+
+    starts_at = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
+    booked_at = datetime.now(timezone.utc).isoformat()
+    with closing(get_connection()) as connection:
+        event_cursor = connection.execute(
+            """
+            INSERT INTO events (
+                event_code, name, venue, category, starts_at,
+                ticket_price, seats_available
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                "CANCEL-001",
+                "Cancellation Test Concert",
+                "City Arena",
+                "concert",
+                starts_at,
+                40,
+                3,
+            ),
+        )
+        event_id = event_cursor.lastrowid
+        booking_cursor = connection.execute(
+            """
+            INSERT INTO bookings (
+                user_id, event_id, tickets, total_price, booked_at, status
+            ) VALUES (?, ?, ?, ?, ?, 'confirmed')
+            """,
+            (registration.json()["id"], event_id, 2, 80.0, booked_at),
+        )
+        connection.commit()
+
+    login = client.post(
+        "/api/auth/login",
+        json={"email": "ada@example.com", "password": "SecurePass123!"},
+    )
+    assert login.status_code == 200
+    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+    response = client.post(
+        f"/api/bookings/{booking_cursor.lastrowid}/cancel",
+        headers=headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "cancelled"
+    events_response = client.get("/api/events", headers=headers)
+    assert events_response.status_code == 200
+    event = next(event for event in events_response.json() if event["id"] == event_id)
+    assert event["seats_available"] == 5
